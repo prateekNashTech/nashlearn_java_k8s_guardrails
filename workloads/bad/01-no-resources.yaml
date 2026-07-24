@@ -1,0 +1,37 @@
+# VIOLATES: Gatekeeper K8sRequiredResources (no requests/limits).
+# Everything else is compliant, so the denial message is clean.
+#
+# Why it matters for Java: with no cgroup memory limit the JVM sizes its
+# heap from the NODE's memory — noisy neighbour today, OOMKilled tomorrow.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-no-resources
+  namespace: demo
+  labels:
+    app: java-no-resources
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-no-resources
+  template:
+    metadata:
+      labels:
+        app: java-no-resources
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: knolx/java-demo:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          # resources: <- missing on purpose
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 10
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 3

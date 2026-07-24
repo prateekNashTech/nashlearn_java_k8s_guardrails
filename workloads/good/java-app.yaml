@@ -1,0 +1,63 @@
+# The paved road: passes every gate.
+#
+# Note what is deliberately ABSENT: no env, no JVM flags anywhere.
+# The Kyverno mutate policy injects JAVA_TOOL_OPTIONS at admission —
+# verify with:
+#   kubectl -n demo get deploy java-app -o jsonpath="{.spec.template.spec.containers[0].env}"
+# and via the app itself (max heap ~= 75% of the 512Mi limit ~= 371 MiB):
+#   kubectl -n demo port-forward deploy/java-app 8080:8080
+#   curl http://localhost:8080/
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-app
+  namespace: demo
+  labels:
+    app: java-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-app
+  template:
+    metadata:
+      labels:
+        app: java-app
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: knolx/java-demo:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: java-app
+  namespace: demo
+spec:
+  selector:
+    app: java-app
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,15 @@
+# Constraint: instance of K8sRequiredResources, scoped to the demo namespace.
+# enforcementAction can be flipped to 'warn' or 'dryrun' for a staged rollout.
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequiredResources
+metadata:
+  name: java-require-resources
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups: ["apps"]
+        kinds: ["Deployment", "StatefulSet"]
+      - apiGroups: [""]
+        kinds: ["Pod"]
+    namespaces: ["demo"]

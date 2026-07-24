@@ -1,0 +1,54 @@
+# Shift-left gate: the same guardrails the cluster enforces at admission,
+# run against every PR. Bad manifests fail the pipeline before anyone can
+# even try to deploy them.
+name: policy-checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  conftest:
+    name: OPA / conftest
+    runs-on: ubuntu-latest
+    env:
+      CONFTEST_VERSION: "0.56.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install conftest
+        run: |
+          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar xz conftest
+          sudo mv conftest /usr/local/bin/
+
+      - name: Unit-test the policies themselves
+        run: conftest verify -p policies/conftest/policy
+
+      - name: Good workloads must pass
+        run: conftest test workloads/good/ -p policies/conftest/policy
+
+      - name: Bad workloads must fail (inverted check)
+        run: "! conftest test workloads/bad/ -p policies/conftest/policy"
+
+  kyverno:
+    name: Kyverno CLI
+    runs-on: ubuntu-latest
+    env:
+      KYVERNO_CLI_VERSION: "v1.13.4"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kyverno CLI
+        run: |
+          curl -sSL "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_CLI_VERSION}/kyverno-cli_${KYVERNO_CLI_VERSION}_linux_x86_64.tar.gz" | tar xz kyverno
+          sudo mv kyverno /usr/local/bin/
+
+      - name: Good workloads must pass Kyverno validate policies
+        run: |
+          kyverno apply policies/kyverno/validate-require-nonroot.yaml --resource workloads/good/java-app.yaml
+          kyverno apply policies/kyverno/validate-require-probes.yaml --resource workloads/good/java-app.yaml
+
+      - name: Bad workloads must fail (inverted checks)
+        run: |
+          ! kyverno apply policies/kyverno/validate-require-nonroot.yaml --resource workloads/bad/03-runs-as-root.yaml
+          ! kyverno apply policies/kyverno/validate-require-probes.yaml --resource workloads/bad/04-no-probes.yaml

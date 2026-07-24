@@ -1,0 +1,35 @@
+# Kyverno validate: pods in the demo namespace must declare runAsNonRoot.
+# Matching on Pod is enough — Kyverno's autogen creates the equivalent rules
+# for Deployments/StatefulSets/Jobs automatically.
+#
+# Training simplification: we require pod-level securityContext.runAsNonRoot.
+# In production, use the Pod Security Standards policy set from
+# https://github.com/kyverno/policies (anyPattern: pod-level OR per-container).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-run-as-nonroot
+  annotations:
+    policies.kyverno.io/title: Require runAsNonRoot
+    policies.kyverno.io/description: >-
+      Java base images default to running as root. Requiring runAsNonRoot
+      makes the kubelet refuse to start any container that would run as UID 0.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: check-run-as-nonroot
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["demo"]
+      validate:
+        message: >-
+          Running as root is not allowed. Set
+          spec.securityContext.runAsNonRoot to true (Java base images default
+          to UID 0 — build the image with a dedicated user).
+        pattern:
+          spec:
+            securityContext:
+              runAsNonRoot: true

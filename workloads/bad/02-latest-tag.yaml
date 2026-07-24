@@ -1,0 +1,38 @@
+# VIOLATES: Gatekeeper K8sBlockLatestTag (image uses ':latest').
+#
+# Why it matters for Java: a 400 MB fat-JAR image you cannot reproduce or
+# roll back. "It worked yesterday."
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-latest-tag
+  namespace: demo
+  labels:
+    app: java-latest-tag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-latest-tag
+  template:
+    metadata:
+      labels:
+        app: java-latest-tag
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: knolx/java-demo:latest   # <- the offence
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 10
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 3

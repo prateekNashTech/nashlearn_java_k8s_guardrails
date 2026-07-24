@@ -1,0 +1,27 @@
+# VIOLATES: everything at once — ':latest', no resources, root user,
+# no probes. Useful to show that even the worst manifest never becomes
+# an object in etcd. (The API server returns the first webhook denial,
+# so the audience sees one engine catch it; conftest lists all of them.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-kitchen-sink
+  namespace: demo
+  labels:
+    app: java-kitchen-sink
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-kitchen-sink
+  template:
+    metadata:
+      labels:
+        app: java-kitchen-sink
+    spec:
+      containers:
+        - name: app
+          image: knolx/java-demo:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

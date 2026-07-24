@@ -1,0 +1,44 @@
+# ConstraintTemplate: reusable rule requiring CPU/memory requests and a
+# memory limit on every container. The Rego lives here; the Constraint
+# (policies/gatekeeper/constraints/) decides where it applies.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiredresources
+  annotations:
+    metadata.gatekeeper.sh/title: Required Resources
+    description: >-
+      Requires containers to declare cpu/memory requests and a memory limit.
+      Critical for JVM workloads: without a cgroup memory limit the JVM sizes
+      its heap from node memory and risks OOMKill.
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequiredResources
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8srequiredresources
+
+        # Works for Deployments/StatefulSets/... (pod template) and bare Pods.
+        containers[c] { c := input.review.object.spec.template.spec.containers[_] }
+        containers[c] { c := input.review.object.spec.containers[_] }
+
+        violation[{"msg": msg}] {
+          c := containers[_]
+          not c.resources.requests.cpu
+          msg := sprintf("container '%s' must set resources.requests.cpu", [c.name])
+        }
+
+        violation[{"msg": msg}] {
+          c := containers[_]
+          not c.resources.requests.memory
+          msg := sprintf("container '%s' must set resources.requests.memory", [c.name])
+        }
+
+        violation[{"msg": msg}] {
+          c := containers[_]
+          not c.resources.limits.memory
+          msg := sprintf("container '%s' has no memory limit — the JVM will size its heap from node memory and risk OOMKill. Set resources.limits.memory.", [c.name])
+        }

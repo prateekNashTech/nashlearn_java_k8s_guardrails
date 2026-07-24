@@ -1,0 +1,31 @@
+# Kyverno validate: every container needs liveness + readiness probes.
+# JVMs start slowly (classloading, Spring context) — without readiness,
+# traffic hits cold pods; without liveness, a deadlocked JVM lingers forever.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-probes
+  annotations:
+    policies.kyverno.io/title: Require liveness and readiness probes
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: check-probes
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["demo"]
+      validate:
+        message: >-
+          Liveness and readiness probes are required. JVM apps start slowly —
+          without a readinessProbe traffic reaches cold pods, and without a
+          livenessProbe a deadlocked JVM is never restarted.
+        pattern:
+          spec:
+            containers:
+              - livenessProbe:
+                  periodSeconds: ">0"
+                readinessProbe:
+                  periodSeconds: ">0"

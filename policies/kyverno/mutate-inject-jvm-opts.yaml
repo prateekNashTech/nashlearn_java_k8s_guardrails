@@ -1,0 +1,32 @@
+# Kyverno mutate: the gate that FIXES instead of scolds.
+#
+# Default JVM heap is only ~25% of the container memory limit, and nobody
+# remembers to set -XX:MaxRAMPercentage. This policy injects JAVA_TOOL_OPTIONS
+# (which every HotSpot JVM picks up automatically) into pods that don't set
+# their own env — heap becomes 75% of the limit, and the JVM exits on OOM so
+# Kubernetes can restart it cleanly.
+#
+# +(env) is an "add if not present" anchor: teams that manage their own env
+# (including their own JAVA_TOOL_OPTIONS) are left untouched.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: inject-jvm-container-opts
+  annotations:
+    policies.kyverno.io/title: Inject JVM container options
+spec:
+  rules:
+    - name: add-java-tool-options
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["demo"]
+      mutate:
+        patchStrategicMerge:
+          spec:
+            containers:
+              - (name): "*"
+                +(env):
+                  - name: JAVA_TOOL_OPTIONS
+                    value: "-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
